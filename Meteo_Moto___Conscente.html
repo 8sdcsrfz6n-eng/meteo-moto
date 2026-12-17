@@ -1,0 +1,606 @@
+<!DOCTYPE html>
+<html lang="it" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="Meteo Moto" />
+  <title>Meteo Moto – Conscente</title>
+
+  <!-- Font Inter per un look pulito stile Apple Weather -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+
+  <!-- Tailwind CSS con darkMode: 'class' controllato dal pulsante manuale -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: { sans: ['Inter', 'sans-serif'] },
+          boxShadow: {
+            soft: '0 8px 30px rgba(15, 23, 42, 0.06)',
+            glowGreen: '0 14px 40px -10px rgba(16, 185, 129, 0.45)',
+            glowAmber: '0 14px 40px -10px rgba(245, 158, 11, 0.45)',
+            glowRed: '0 14px 40px -10px rgba(225, 29, 72, 0.45)'
+          }
+        }
+      }
+    };
+  </script>
+
+  <!-- Applica subito il tema salvato per evitare flash bianco -->
+  <script>
+    (function () {
+      const savedTheme = localStorage.getItem('meteo-moto-theme');
+      const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+      if (savedTheme === 'dark' || (!savedTheme && prefersDark)) {
+        document.documentElement.classList.add('dark');
+      } else {
+        document.documentElement.classList.remove('dark');
+      }
+    })();
+  </script>
+
+  <style>
+    /* Nasconde la scrollbar orizzontale mantenendo lo scorrimento fluido su iPhone */
+    .no-scrollbar::-webkit-scrollbar { display: none; }
+    .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+    @keyframes floatSlow {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+    .animate-float { animation: floatSlow 3.6s ease-in-out infinite; }
+  </style>
+</head>
+<body class="bg-gradient-to-b from-slate-100 via-slate-50 to-slate-200/70 dark:from-slate-950 dark:via-slate-950 dark:to-slate-900 text-slate-900 dark:text-slate-100 min-h-screen flex flex-col font-sans antialiased transition-colors duration-300">
+
+  <!-- Toast di notifica interno (sostituisce alert()) -->
+  <div id="toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-sm pointer-events-none opacity-0 -translate-y-3 transition-all duration-300">
+    <div id="toastInner" class="bg-slate-900/95 dark:bg-white/95 text-white dark:text-slate-900 text-sm font-medium px-4 py-3 rounded-2xl shadow-xl backdrop-blur-md flex items-center gap-2.5 border border-white/10 dark:border-slate-200">
+      <span id="toastIcon" class="text-base">🔔</span>
+      <span id="toastText" class="leading-snug">Notifiche aggiornate</span>
+    </div>
+  </div>
+
+  <main class="w-full max-w-md mx-auto p-4 pb-10 flex-1 flex flex-col gap-4">
+    <!-- 1. Header compatto e moderno -->
+    <header class="flex items-center justify-between pt-2 pb-1">
+      <div>
+        <div class="flex items-center gap-1.5">
+          <span class="inline-block w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
+          <p class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Conscente · Cisano sul Neva</p>
+        </div>
+        <h1 class="text-2xl font-extrabold tracking-tight">Meteo Moto</h1>
+      </div>
+
+      <!-- Pulsanti: Notifiche, Tema, Aggiorna -->
+      <div class="flex items-center gap-2">
+        <button id="notifBtn" onclick="toggleNotifications()" class="relative p-2.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md shadow-soft border border-slate-200/80 dark:border-slate-800 active:scale-95 transition" aria-label="Attiva o disattiva notifiche" title="Notifiche">
+          <svg id="notifIcon" class="w-5 h-5 text-slate-600 dark:text-slate-300 transition-colors" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+          </svg>
+          <span id="notifDot" class="hidden absolute top-1.5 right-1.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"></span>
+        </button>
+
+        <button id="themeBtn" onclick="toggleTheme()" class="p-2.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md shadow-soft border border-slate-200/80 dark:border-slate-800 active:scale-95 transition" aria-label="Cambia tema chiaro o scuro" title="Cambia tema">
+          <!-- Icona Sole (visibile in dark mode) -->
+          <svg class="w-5 h-5 text-amber-400 hidden dark:block" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v1m0 16v1m8.66-10h-1M4.34 12h-1m15.07-6.07l-.7.7M6.34 17.66l-.7.7m12.72 0l-.7-.7M6.34 6.34l-.7-.7M12 8a4 4 0 100 8 4 4 0 000-8z" />
+          </svg>
+          <!-- Icona Luna (visibile in light mode) -->
+          <svg class="w-5 h-5 text-slate-600 block dark:hidden" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M21 12.79A9 9 0 1111.21 3 7 7 0 0021 12.79z" />
+          </svg>
+        </button>
+
+        <button id="refreshBtn" onclick="loadWeather(true)" class="p-2.5 rounded-2xl bg-white/85 dark:bg-slate-900/85 backdrop-blur-md shadow-soft border border-slate-200/80 dark:border-slate-800 active:scale-95 transition" aria-label="Aggiorna meteo" title="Aggiorna">
+          <svg id="refreshIcon" class="w-5 h-5 text-slate-600 dark:text-slate-300" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" />
+          </svg>
+        </button>
+      </div>
+    </header>
+
+    <!-- 2. Hero Verdict Card con gradiente dinamico e glassmorphism -->
+    <section id="verdictCard" class="relative overflow-hidden rounded-3xl p-6 text-white bg-gradient-to-br from-slate-700 via-slate-800 to-slate-900 shadow-lg transition-all duration-500">
+      <!-- Riflessi luminosi decorativi -->
+      <div class="pointer-events-none absolute -top-12 -right-12 w-36 h-36 rounded-full bg-white/15 blur-2xl"></div>
+      <div class="pointer-events-none absolute -bottom-10 -left-10 w-32 h-32 rounded-full bg-black/10 blur-2xl"></div>
+
+      <div class="relative z-10">
+        <div class="flex items-center justify-between mb-3">
+          <span id="verdictBadge" class="text-[11px] font-bold uppercase tracking-wider px-3 py-1 rounded-full bg-white/20 border border-white/25 backdrop-blur-md">Caricamento...</span>
+          <span id="verdictIcon" class="text-4xl drop-shadow-md animate-float">⏳</span>
+        </div>
+        <h2 id="verdictTitle" class="text-3xl font-extrabold leading-tight tracking-tight mb-2">Controllo il meteo...</h2>
+        <p id="verdictReason" class="text-sm text-white/90 leading-relaxed">Sto leggendo i dati aggiornati di Open-Meteo per Conscente.</p>
+      </div>
+    </section>
+
+    <!-- 3. Griglia 2x2 delle metriche attuali -->
+    <section class="grid grid-cols-2 gap-3">
+      <div class="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md rounded-3xl p-4 shadow-soft border border-slate-200/70 dark:border-slate-800/80">
+        <div class="flex items-center justify-between mb-1.5">
+          <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Temp. esterna</p>
+          <span class="text-base">🌡️</span>
+        </div>
+        <p id="tempVal" class="text-2xl font-extrabold tracking-tight">--°C</p>
+        <p id="feelsRide" class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1">In sella (60 km/h): --°C</p>
+      </div>
+
+      <div class="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md rounded-3xl p-4 shadow-soft border border-slate-200/70 dark:border-slate-800/80">
+        <div class="flex items-center justify-between mb-1.5">
+          <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Pioggia ora</p>
+          <span class="text-base">💧</span>
+        </div>
+        <p id="rainVal" class="text-2xl font-extrabold tracking-tight">-- mm</p>
+        <p id="rainProbVal" class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1">Prob. prossima ora: --%</p>
+      </div>
+
+      <div class="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md rounded-3xl p-4 shadow-soft border border-slate-200/70 dark:border-slate-800/80">
+        <div class="flex items-center justify-between mb-1.5">
+          <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Vento / Raffiche</p>
+          <span class="text-base">💨</span>
+        </div>
+        <p id="windVal" class="text-2xl font-extrabold tracking-tight">-- km/h</p>
+        <p id="gustVal" class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1">Raffiche fino a: -- km/h</p>
+      </div>
+
+      <div class="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md rounded-3xl p-4 shadow-soft border border-slate-200/70 dark:border-slate-800/80">
+        <div class="flex items-center justify-between mb-1.5">
+          <p class="text-xs text-slate-500 dark:text-slate-400 font-semibold">Umidità / Fondo</p>
+          <span class="text-base">🛣️</span>
+        </div>
+        <p id="humVal" class="text-2xl font-extrabold tracking-tight">--%</p>
+        <p id="roadVal" class="text-[11px] font-medium text-slate-500 dark:text-slate-400 mt-1">Asfalto: --</p>
+      </div>
+    </section>
+
+    <!-- 4. Consiglio rapido abbigliamento / guida -->
+    <section class="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md rounded-3xl p-4 shadow-soft border border-slate-200/70 dark:border-slate-800/80">
+      <div class="flex items-center gap-2 mb-1.5">
+        <span class="text-base">🧤</span>
+        <h3 class="text-sm font-bold tracking-tight">Consiglio rapido</h3>
+      </div>
+      <p id="tipText" class="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">In attesa dei dati meteo...</p>
+    </section>
+
+    <!-- 5. Prossime 12 ore -->
+    <section class="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md rounded-3xl p-4 shadow-soft border border-slate-200/70 dark:border-slate-800/80">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-bold tracking-tight">Prossime 12 ore</h3>
+        <span class="text-[11px] font-medium text-slate-400">Scorri →</span>
+      </div>
+      <div id="hourlyList" class="flex gap-2.5 overflow-x-auto pb-1 snap-x no-scrollbar">
+        <p class="text-xs text-slate-400">Caricamento previsioni orarie...</p>
+      </div>
+    </section>
+
+    <!-- 6. NUOVA SEZIONE: Prossimi 7 giorni -->
+    <section class="bg-white/85 dark:bg-slate-900/85 backdrop-blur-md rounded-3xl p-4 shadow-soft border border-slate-200/70 dark:border-slate-800/80">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="text-sm font-bold tracking-tight">Prossimi 7 giorni</h3>
+        <span class="text-[11px] font-medium text-slate-400">Semaforo moto</span>
+      </div>
+      <div id="dailyList" class="flex flex-col divide-y divide-slate-200/70 dark:divide-slate-800/80">
+        <p class="text-xs text-slate-400 py-2">Caricamento previsioni giornaliere...</p>
+      </div>
+    </section>
+
+    <!-- Footer -->
+    <footer class="text-center text-xs text-slate-400 mt-1 space-y-0.5">
+      <p>Dati in tempo reale da Open-Meteo · Conscente (SV)</p>
+      <p id="lastUpdate">Aggiornato: --:--</p>
+    </footer>
+  </main>
+
+  <script>
+    // Coordinate esatte di Conscente, Cisano sul Neva (SV)
+    const LAT = 44.0875;
+    const LON = 8.1442;
+    const NOTIF_STORAGE_KEY = 'meteo-moto-notif-enabled';
+    const LAST_VERDICT_KEY = 'meteo-moto-last-verdict';
+    let toastTimeout = null;
+
+    /**
+     * Mostra un toast interno elegante al posto di alert()
+     */
+    function showToast(message, icon = '🔔') {
+      const toast = document.getElementById('toast');
+      document.getElementById('toastText').textContent = message;
+      document.getElementById('toastIcon').textContent = icon;
+      toast.classList.remove('opacity-0', '-translate-y-3', 'pointer-events-none');
+      toast.classList.add('opacity-100', 'translate-y-0');
+
+      clearTimeout(toastTimeout);
+      toastTimeout = setTimeout(() => {
+        toast.classList.add('opacity-0', '-translate-y-3', 'pointer-events-none');
+        toast.classList.remove('opacity-100', 'translate-y-0');
+      }, 3400);
+    }
+
+    /**
+     * Gestione tema chiaro/scuro con salvataggio in localStorage
+     */
+    function toggleTheme() {
+      const html = document.documentElement;
+      const isDark = html.classList.toggle('dark');
+      localStorage.setItem('meteo-moto-theme', isDark ? 'dark' : 'light');
+    }
+
+    /**
+     * Aggiorna l'aspetto del pulsante notifiche in base allo stato
+     */
+    function updateNotifUI() {
+      const enabled = localStorage.getItem(NOTIF_STORAGE_KEY) === 'true' && ('Notification' in window) && Notification.permission === 'granted';
+      const dot = document.getElementById('notifDot');
+      const icon = document.getElementById('notifIcon');
+      if (enabled) {
+        dot.classList.remove('hidden');
+        icon.classList.remove('text-slate-600', 'dark:text-slate-300');
+        icon.classList.add('text-emerald-600', 'dark:text-emerald-400');
+      } else {
+        dot.classList.add('hidden');
+        icon.classList.add('text-slate-600', 'dark:text-slate-300');
+        icon.classList.remove('text-emerald-600', 'dark:text-emerald-400');
+      }
+    }
+
+    /**
+     * Attiva/disattiva le notifiche del browser tramite Notification API
+     */
+    async function toggleNotifications() {
+      if (!('Notification' in window)) {
+        showToast('Questo browser non supporta le notifiche.', '⚠️');
+        return;
+      }
+
+      const currentlyEnabled = localStorage.getItem(NOTIF_STORAGE_KEY) === 'true';
+
+      if (currentlyEnabled) {
+        localStorage.setItem(NOTIF_STORAGE_KEY, 'false');
+        updateNotifUI();
+        showToast('Notifiche disattivate.', '🔕');
+        return;
+      }
+
+      if (Notification.permission === 'denied') {
+        showToast('Notifiche bloccate dal browser: abilitale nelle impostazioni.', '🚫');
+        return;
+      }
+
+      try {
+        const permission = await Notification.requestPermission();
+        if (permission === 'granted') {
+          localStorage.setItem(NOTIF_STORAGE_KEY, 'true');
+          updateNotifUI();
+          showToast('Notifiche attivate! Ti avviserò sul meteo moto.', '✅');
+          new Notification('Meteo Moto – Conscente', {
+            body: 'Notifiche attive: ti avviseremo quando il meteo diventa ideale o sconsigliato per uscire in moto.'
+          });
+        } else {
+          showToast('Permesso notifiche non concesso.', '⚠️');
+        }
+      } catch (e) {
+        showToast('Impossibile attivare le notifiche qui.', '⚠️');
+      }
+    }
+
+    /**
+     * Invia una notifica se le condizioni attuali diventano Ideali (0) o Sconsigliate (2)
+     */
+    function maybeSendVerdictNotification(score, title, reason) {
+      const enabled = localStorage.getItem(NOTIF_STORAGE_KEY) === 'true';
+      if (!enabled || !('Notification' in window) || Notification.permission !== 'granted') return;
+
+      const lastScore = localStorage.getItem(LAST_VERDICT_KEY);
+      if ((score === 0 || score === 2) && String(score) !== lastScore) {
+        try {
+          new Notification(`Meteo Moto: ${title}`, { body: reason });
+        } catch (err) {
+          console.warn('Notifica non inviata:', err);
+        }
+      }
+      localStorage.setItem(LAST_VERDICT_KEY, String(score));
+    }
+
+    /**
+     * Calcola la temperatura percepita in sella (wind chill) a 60 km/h
+     */
+    function calcMotoFeelsLike(tempC, rideSpeedKmh = 60) {
+      if (tempC > 10) return Math.round(tempC - 2);
+      const wc = 13.12 + 0.6215 * tempC - 11.37 * Math.pow(rideSpeedKmh, 0.16) + 0.3965 * tempC * Math.pow(rideSpeedKmh, 0.16);
+      return Math.round(wc);
+    }
+
+    /**
+     * Converte i codici meteo WMO in emoji
+     */
+    function weatherEmoji(code) {
+      if (code === 0) return '☀️';
+      if (code <= 3) return '⛅';
+      if (code >= 45 && code <= 48) return '🌫️';
+      if (code >= 51 && code <= 67) return '🌧️';
+      if (code >= 71 && code <= 77) return '❄️';
+      if (code >= 80 && code <= 82) return '🌦️';
+      if (code >= 95) return '⛈️';
+      return '☁️';
+    }
+
+    /**
+     * Valuta le condizioni attuali e imminenti per uscire in moto
+     */
+    function evaluateMoto(current, nextHourProb, maxRainNext3h) {
+      const temp = current.temperature_2m;
+      const rain = current.precipitation;
+      const gust = current.wind_gusts_10m;
+      const hum = current.relative_humidity_2m;
+      const code = current.weather_code;
+
+      const reasons = [];
+      let score = 0; // 0 = ideale, 1 = attenzione, 2 = sconsigliata
+
+      if (rain > 0.2 || code >= 61 || maxRainNext3h >= 1.5) {
+        score = 2;
+        reasons.push('pioggia attiva o in arrivo a breve');
+      } else if (nextHourProb >= 40 || (code >= 51 && code <= 57)) {
+        score = Math.max(score, 1);
+        reasons.push('rischio pioviggine o strada umida');
+      }
+
+      if (temp <= 2) {
+        score = 2;
+        reasons.push("rischio ghiaccio sull'asfalto (" + temp.toFixed(1) + '°C)');
+      } else if (temp <= 5.5) {
+        score = Math.max(score, 1);
+        reasons.push('fa molto freddo in sella (' + temp.toFixed(1) + '°C)');
+      }
+
+      if (gust >= 45) {
+        score = 2;
+        reasons.push('raffiche forti di vento (' + Math.round(gust) + ' km/h)');
+      } else if (gust >= 30) {
+        score = Math.max(score, 1);
+        reasons.push('vento sostenuto a raffiche');
+      }
+
+      if (code >= 45 && code <= 48) {
+        score = Math.max(score, 1);
+        reasons.push('nebbia o visibilità ridotta');
+      }
+
+      let roadStatus = 'Asciutto';
+      if (temp <= 2 && hum >= 80) roadStatus = 'Rischio ghiaccio';
+      else if (rain > 0) roadStatus = 'Bagnato';
+      else if (hum >= 85 && temp <= 10) roadStatus = 'Umido/scivoloso';
+
+      return { score, reasons, roadStatus };
+    }
+
+    /**
+     * Valuta un'intera giornata (previsioni 7 giorni) per il badge semaforo
+     */
+    function evaluateDayMoto(tMin, tMax, rainSum, rainProb, gustMax, code) {
+      if (rainSum >= 3 || rainProb >= 70 || gustMax >= 45 || tMax <= 4 || code >= 95) {
+        return {
+          label: 'No',
+          dot: 'bg-rose-500',
+          badge: 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border-rose-500/25'
+        };
+      }
+      if (rainSum >= 0.5 || rainProb >= 35 || gustMax >= 30 || tMin <= 2) {
+        return {
+          label: 'Occhio',
+          dot: 'bg-amber-500',
+          badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-400 border-amber-500/25'
+        };
+      }
+      return {
+        label: 'OK',
+        dot: 'bg-emerald-500',
+        badge: 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 border-emerald-500/25'
+      };
+    }
+
+    /**
+     * Formatta l'etichetta del giorno (Oggi, Domani, Lun 21, ecc.)
+     */
+    function formatDayLabel(isoDate, index) {
+      if (index === 0) return 'Oggi';
+      if (index === 1) return 'Domani';
+      const [y, m, d] = isoDate.split('-').map(Number);
+      const dateObj = new Date(y, m - 1, d);
+      const weekday = dateObj.toLocaleDateString('it-IT', { weekday: 'short' });
+      const cleanDay = weekday.charAt(0).toUpperCase() + weekday.slice(1).replace('.', '');
+      return `${cleanDay} ${d}`;
+    }
+
+    /**
+     * Scarica i dati meteo da Open-Meteo e aggiorna l'interfaccia
+     */
+    async function loadWeather(manual = false) {
+      const icon = document.getElementById('refreshIcon');
+      icon.classList.add('animate-spin');
+
+      const url = `https://api.open-meteo.com/v1/forecast?latitude=${LAT}&longitude=${LON}`
+        + `&current=temperature_2m,relative_humidity_2m,precipitation,weather_code,wind_speed_10m,wind_gusts_10m`
+        + `&hourly=temperature_2m,precipitation_probability,precipitation,weather_code`
+        + `&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_sum,precipitation_probability_max,wind_gusts_10m_max`
+        + `&forecast_days=7&timezone=Europe%2FRome`;
+
+      try {
+        const res = await fetch(url);
+        if (!res.ok) throw new Error('Errore rete');
+        const data = await res.json();
+        const current = data.current;
+        const hourly = data.hourly;
+        const daily = data.daily;
+
+        // Trova l'indice dell'ora corrente
+        const nowIso = current.time.slice(0, 13);
+        let startIdx = hourly.time.findIndex(t => t.startsWith(nowIso));
+        if (startIdx < 0) startIdx = 0;
+
+        const nextHourProb = hourly.precipitation_probability[startIdx + 1] ?? 0;
+        const maxRainNext3h = Math.max(
+          hourly.precipitation[startIdx] ?? 0,
+          hourly.precipitation[startIdx + 1] ?? 0,
+          hourly.precipitation[startIdx + 2] ?? 0
+        );
+
+        const { score, reasons, roadStatus } = evaluateMoto(current, nextHourProb, maxRainNext3h);
+
+        // Aggiorna Hero Verdict Card
+        const card = document.getElementById('verdictCard');
+        const badge = document.getElementById('verdictBadge');
+        const vIcon = document.getElementById('verdictIcon');
+        const vTitle = document.getElementById('verdictTitle');
+        const vReason = document.getElementById('verdictReason');
+        const tipText = document.getElementById('tipText');
+
+        card.className = 'relative overflow-hidden rounded-3xl p-6 text-white transition-all duration-500 bg-gradient-to-br';
+
+        let notifTitle = '';
+        let notifReason = '';
+
+        if (score === 0) {
+          card.classList.add('from-emerald-500', 'via-emerald-600', 'to-teal-700', 'shadow-glowGreen');
+          badge.textContent = 'Moto ideale';
+          vIcon.textContent = '🏍️';
+          vTitle.textContent = 'Si parte!';
+          vReason.textContent = 'Asfalto asciutto, niente pioggia prevista a breve e vento gestibile.';
+          tipText.textContent = current.temperature_2m < 14
+            ? "Metti guanti pesanti e scalda collo: in moto l'aria si fa sentire anche col sole."
+            : 'Clima ideale per un giro in moto senza soffrire il freddo.';
+          notifTitle = 'Moto ideale – Si parte!';
+          notifReason = vReason.textContent;
+        } else if (score === 1) {
+          card.classList.add('from-amber-400', 'via-amber-500', 'to-orange-600', 'shadow-glowAmber');
+          badge.textContent = 'Attenzione';
+          vIcon.textContent = '⚠️';
+          vTitle.textContent = 'Valuta bene';
+          vReason.textContent = 'Motivi: ' + reasons.join(', ') + '.';
+          tipText.textContent = 'Indossa giacca imbottita o impermeabile, guanti invernali e scalda collo. Modera la velocità nelle zone in ombra e in curva.';
+        } else {
+          card.classList.add('from-rose-500', 'via-rose-600', 'to-red-700', 'shadow-glowRed');
+          badge.textContent = 'Sconsigliata';
+          vIcon.textContent = '🛑';
+          vTitle.textContent = 'Resta a casa';
+          vReason.textContent = 'Motivi: ' + reasons.join(', ') + '.';
+          tipText.textContent = 'Oggi non ne vale la pena di rischiare freddo intenso, vento forte o asfalto scivoloso. Tieni la moto al coperto e al sicuro.';
+          notifTitle = 'Sconsigliata – Resta a casa';
+          notifReason = vReason.textContent;
+        }
+
+        // Invia eventuale notifica automatica se abilitata
+        maybeSendVerdictNotification(score, notifTitle, notifReason);
+
+        // Aggiorna griglia 2x2 metriche
+        const feels = calcMotoFeelsLike(current.temperature_2m, 60);
+        document.getElementById('tempVal').textContent = `${current.temperature_2m.toFixed(1)}°C`;
+        document.getElementById('feelsRide').textContent = `In sella (60 km/h): ${feels}°C`;
+        document.getElementById('rainVal').textContent = `${current.precipitation.toFixed(1)} mm`;
+        document.getElementById('rainProbVal').textContent = `Prob. prossima ora: ${nextHourProb}%`;
+        document.getElementById('windVal').textContent = `${Math.round(current.wind_speed_10m)} km/h`;
+        document.getElementById('gustVal').textContent = `Raffiche fino a: ${Math.round(current.wind_gusts_10m)} km/h`;
+        document.getElementById('humVal').textContent = `${current.relative_humidity_2m}%`;
+        document.getElementById('roadVal').textContent = `Asfalto: ${roadStatus}`;
+
+        // Popola Prossime 12 ore
+        const hourlyList = document.getElementById('hourlyList');
+        hourlyList.innerHTML = '';
+        for (let i = startIdx; i < Math.min(startIdx + 12, hourly.time.length); i++) {
+          const hourStr = hourly.time[i].slice(11, 16);
+          const t = Math.round(hourly.temperature_2m[i]);
+          const p = hourly.precipitation_probability[i] ?? 0;
+          const em = weatherEmoji(hourly.weather_code[i]);
+          const isNow = i === startIdx;
+          const item = document.createElement('div');
+          item.className = `min-w-[68px] snap-start flex flex-col items-center py-3 px-2 rounded-2xl text-center border transition ${
+            isNow
+              ? 'bg-slate-900 text-white border-slate-800 dark:bg-white dark:text-slate-900 dark:border-white shadow-sm'
+              : 'bg-slate-100/80 dark:bg-slate-800/70 border-slate-200/50 dark:border-slate-700/50'
+          }`;
+          item.innerHTML = `
+            <span class="text-[11px] font-semibold ${isNow ? 'text-white/80 dark:text-slate-600' : 'text-slate-500 dark:text-slate-400'}">${isNow ? 'Ora' : hourStr}</span>
+            <span class="text-xl my-1.5">${em}</span>
+            <span class="text-sm font-bold">${t}°</span>
+            <span class="text-[11px] mt-0.5 font-semibold ${p >= 40 ? (isNow ? 'text-sky-300 dark:text-blue-600' : 'text-blue-600 dark:text-sky-400') : (isNow ? 'text-white/60 dark:text-slate-400' : 'text-slate-400')}">${p}%</span>
+          `;
+          hourlyList.appendChild(item);
+        }
+
+        // Popola Prossimi 7 giorni con barra di gradiente termico
+        const dailyList = document.getElementById('dailyList');
+        dailyList.innerHTML = '';
+
+        const weekMin = Math.min(...daily.temperature_2m_min);
+        const weekMax = Math.max(...daily.temperature_2m_max);
+        const tempSpan = Math.max(weekMax - weekMin, 1);
+
+        for (let i = 0; i < daily.time.length; i++) {
+          const dayLabel = formatDayLabel(daily.time[i], i);
+          const code = daily.weather_code[i];
+          const tMin = Math.round(daily.temperature_2m_min[i]);
+          const tMax = Math.round(daily.temperature_2m_max[i]);
+          const rainSum = daily.precipitation_sum[i] ?? 0;
+          const rainProb = daily.precipitation_probability_max[i] ?? 0;
+          const gustMax = daily.wind_gusts_10m_max[i] ?? 0;
+
+          const status = evaluateDayMoto(tMin, tMax, rainSum, rainProb, gustMax, code);
+          const barLeft = ((daily.temperature_2m_min[i] - weekMin) / tempSpan) * 100;
+          const barWidth = Math.max(((daily.temperature_2m_max[i] - daily.temperature_2m_min[i]) / tempSpan) * 100, 12);
+
+          const row = document.createElement('div');
+          row.className = 'flex items-center justify-between gap-2 py-3';
+          row.innerHTML = `
+            <div class="w-16 shrink-0">
+              <p class="text-sm font-semibold leading-tight">${dayLabel}</p>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-xl">${weatherEmoji(code)}</span>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold border ${status.badge}">
+                <span class="w-1.5 h-1.5 rounded-full ${status.dot}"></span>
+                ${status.label}
+              </span>
+            </div>
+            <div class="flex items-center gap-1 w-11 justify-end text-[11px] font-semibold ${rainProb >= 40 ? 'text-blue-600 dark:text-sky-400' : 'text-slate-400'}">
+              <span>💧</span><span>${rainProb}%</span>
+            </div>
+            <div class="flex items-center gap-1.5 flex-1 justify-end max-w-[116px]">
+              <span class="text-xs font-medium text-slate-500 dark:text-slate-400 w-6 text-right">${tMin}°</span>
+              <div class="relative h-1.5 flex-1 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
+                <div class="absolute top-0 bottom-0 rounded-full bg-gradient-to-r from-sky-400 via-amber-400 to-rose-500" style="left: ${barLeft}%; width: ${barWidth}%;"></div>
+              </div>
+              <span class="text-xs font-bold w-6">${tMax}°</span>
+            </div>
+          `;
+          dailyList.appendChild(row);
+        }
+
+        const now = new Date();
+        document.getElementById('lastUpdate').textContent = `Aggiornato: ${now.toLocaleTimeString('it-IT', { hour: '2-digit', minute: '2-digit' })}`;
+        if (manual) showToast('Meteo aggiornato!', '🔄');
+      } catch (err) {
+        console.error('Errore recupero dati Open-Meteo:', err);
+        document.getElementById('verdictTitle').textContent = 'Errore di connessione';
+        document.getElementById('verdictReason').textContent = 'Controlla internet e premi il tasto aggiorna in alto a destra.';
+        showToast('Impossibile aggiornare il meteo.', '⚠️');
+      } finally {
+        setTimeout(() => icon.classList.remove('animate-spin'), 400);
+      }
+    }
+
+    // Inizializzazione all'apertura
+    window.addEventListener('DOMContentLoaded', () => {
+      updateNotifUI();
+      loadWeather(false);
+    });
+  </script>
+</body>
+</html>
